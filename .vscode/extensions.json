@@ -3,7 +3,6 @@
         "ms-vscode.vscode-typescript-next",
         "oouo-diogo-perdigao.docthis",
         "msjsdiag.debugger-for-chrome",
-        "octref.vetur",
         "alefragnani.bookmarks",
         "dzannotti.vscode-babel-coloring",
         "ms-vsliveshare.vsliveshare-pack",
@@ -13,7 +12,6 @@
         "streetsidesoftware.code-spell-checker",
         "eamodio.gitlens",
         "firefox-devtools.vscode-firefox-debug",
-        "jcbuisson.vue",
         "dbaeumer.vscode-eslint",
         "salbert.comment-ts"
     ]

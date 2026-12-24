@@ -1,6 +1,6 @@
 name: Deploy to GitHub Pages (3duf.org)
 
-# Builds the Vue app and publishes dist/ to the gh-pages branch,
+# Builds the React app and publishes dist/ to the gh-pages branch,
 # which serves the live site at 3duf.org. Triggers on Neptune_Render
 # pushes directly (a bot-synced push to production would not trigger
 # Actions). production stays a synced mirror via sync-production.yml.
@@ -29,10 +29,10 @@ jobs:
           node-version: "18"
 
       - name: Install dependencies
-        run: npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+        run: npm ci
 
       - name: Build
-        run: NODE_OPTIONS=--openssl-legacy-provider npm run vue-build
+        run: npm run build
 
       - name: Publish to gh-pages
         uses: peaceiris/actions-gh-pages@v4

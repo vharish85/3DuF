@@ -538,7 +538,7 @@ export default class Device {
             catch (e) {
                 console.error(e);
                 errorList.push(new SerializationError(
-                    e.message,
+                    e instanceof Error ? e.message : String(e),
                     `Component ${this.__components[i].id} could not be converted to InterchangeV1`,
                     JSON.stringify(this.__components[i]),
                 ));
@@ -559,7 +559,7 @@ export default class Device {
             } catch (e) {
                 console.error(e);
                 errorList.push(new SerializationError(
-                    e.message,
+                    e instanceof Error ? e.message : String(e),
                    `Connection : ${this.__connections[i].id} could not be converted to InterchangeV1`,
                     JSON.stringify(this.__connections[i]),
                 ));
@@ -586,7 +586,7 @@ export default class Device {
             } catch (e) {
                 console.error(e);
                 errorList.push(new SerializationError(
-                    e.message,
+                    e instanceof Error ? e.message : String(e),
                     `Valve : ${valveID}  could not be converted to InterchangeV1`,
                     JSON.stringify(valveID),
                 ));
@@ -620,7 +620,7 @@ export default class Device {
             } catch (e) {
                 console.error(e);
                 errorList.push(new SerializationError(
-                    e.message,
+                    e instanceof Error ? e.message : String(e),
                     `Layer ${this.__layers[i].id} could not be converted to InterchangeV1`,
                     JSON.stringify(this.__layers[i])
                 ));

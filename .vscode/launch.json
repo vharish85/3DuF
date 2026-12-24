@@ -7,19 +7,17 @@
         {
             "type": "chrome",
             "request": "launch",
-            "name": "vuejs: chrome",
-            "url": "http://localhost:8080",
+            "name": "React: Chrome",
+            "url": "http://localhost:8082",
             "webRoot": "${workspaceFolder}/src",
             "breakOnLoad": true,
-            "sourceMapPathOverrides": {
-                "webpack:///src/*": "${webRoot}/*"
-            }
+            "sourceMapPathOverrides": {}
         },
         {
             "type": "firefox",
             "request": "launch",
-            "name": "vuejs: firefox",
-            "url": "http://localhost:8081",
+            "name": "React: Firefox",
+            "url": "http://localhost:8082",
             "webRoot": "${workspaceFolder}/src",
             "tmpDir": "/home/ericx/Desktop/FirefoxTemp",
             "pathMappings": [

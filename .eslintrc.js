@@ -10,9 +10,7 @@ module.exports = {
     SharedArrayBuffer: "readonly"
   },
 
-  // Position is important, the last rules take precident here. For the least amount of prettier conficts with other eslint plugins.
-  // it has to come last
-  extends: ["eslint:recommended", "plugin:vue/recommended", "@vue/typescript", "prettier/vue"],
+  extends: ["eslint:recommended", "prettier"],
 
   parserOptions: {
     ecmaVersion: 2018,
@@ -28,7 +26,6 @@ module.exports = {
     semi: ["warn", "always"],
     "no-unused-vars": "off",
     "no-case-declarations": "off",
-    "vue/max-attributes-per-line": "off",
     "no-prototype-builtins": "off",
     "space-before-function-paren": "off",
     "no-useless-escape": "off",

@@ -1,4 +1,3 @@
-import { extend } from "vue/types/umd";
 import Template from "./template";
 import { ValveType } from "../core/init";
 

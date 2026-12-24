@@ -1,4 +1,3 @@
-// import ZoomToolBar from "@/components/zoomSlider.vue";
 import paper from "paper";
 
 import Registry from "../core/registry";

@@ -71,47 +71,36 @@ Summary of the 2026 maintenance work on this branch:
 ### Local Development
 
 Prerequisites:
-- Node.js 16+
+- Node.js 18+
 - npm
 
-Run with CLI on the current branch (`Neptune_Render`):
-```
-git clone git@github.com:CIDARLAB/3DuF.git
-cd 3DuF
-git switch Neptune_Render
-```
+The React 19 frontend uses Vite:
 
-Use the command that matches your situation:
-
-- First-time setup (or when dependencies are missing):
-  ```
-  npm run start3duf
-  ```
-  This command checks required packages, installs missing dependencies, and starts the dev server.
-  If you prefer a single command workflow, you can always use `npm run start3duf` for both first-time and daily development.
-
-- Daily development (fast start):
-  ```
-  npm run vue-serve
-  ```
-  Use this when dependencies are already installed.
-
-- Clean reinstall from lockfile:
+- First-time setup:
   ```
   npm ci
-  npm run vue-serve
+  npm run dev
   ```
-  Run `npm ci` directly in the terminal (not inside an `npm run` script).
+- Typecheck:
+  ```
+  npm run typecheck
+  ```
+- Production build:
+  ```
+  npm run build
+  npm run preview
+  ```
 
-Then open the URL printed by Vue CLI (typically `http://localhost:8082`).
+Open the URL printed by Vite (typically `http://localhost:8082`).
 
-Note: when running `npm run vue-serve`, Vue CLI may print:
-`Note that the development build is not optimized. To create a production build, run npm run build.`
-This is expected in development mode.
+### Customization
 
-For production builds in this repository:
-- Use `npm run build` (recommended). This runs the Vue CLI production build.
-- Use `npm run vue-build` if you prefer the explicit Vue CLI command.
+The React UI (`src/react/`) is customizable through four layers (highest priority first):
+
+1. **In-app Customize UI dialog** (persisted in `localStorage`): Light/Dark theme, primary/accent color presets, sidebar side (left/right), width, and collapse toggle.
+2. **URL query parameters**: `?theme=dark&sidebar=right&sidebarWidth=300&primary=%2300796b&accent=%23f57c00&title=MyLab`
+3. **Runtime global config**: set `window.__THREEDUF_CONFIG__` before mounting.
+4. **React props**: import `<ThreeDufApp config={...} sidebarHeader={...} sidebarFooter={...} />` from `src/react` (`ThreeDufConfig` supports `branding`, `theme`, `themeTokens`, `layout`, `features`, `toolbar`, `manufacturing` including `customExports`, `initialDevice`, and `callbacks`).
 
 ### Design Environment
 

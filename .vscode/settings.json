@@ -1,11 +1,10 @@
 {
     "files.eol": "\n",
-    "eslint.validate": ["vue", "html", "javascript", "typescript"],
+    "eslint.validate": ["html", "javascript", "typescript", "typescriptreact"],
     "typescript.referencesCodeLens.enabled": true,
     "typescript.updateImportsOnFileMove.enabled": "prompt",
-    "editor.defaultFormatter": "octref.vetur",
+    "editor.defaultFormatter": "dbaeumer.vscode-eslint",
     "editor.definitionLinkOpensInPeek": true,
-    "vetur.format.options.tabSize": 4,
     "[typescript]": {
         "editor.autoClosingBrackets": "languageDefined"
     },

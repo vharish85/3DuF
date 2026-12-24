@@ -1,14 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Registry from "@/app/core/registry";
 
 type Level = { id: number; mode: number | null };
 
 export default function LayerToolbar() {
-    const [layers, setLayers] = useState<any[]>([]);
     const [levels, setLevels] = useState<Level[]>([]);
     const [activeIndex, setActiveIndex] = useState(0);
 
-    const rebuild = (newLayers: any[] = Registry.currentDevice?.layers || []) => {
+    const rebuild = useCallback((newLayers: any[] = Registry.currentDevice?.layers || []) => {
         const seen = new Set<string>();
         const nextLevels: Level[] = [];
         for (const layer of newLayers) {
@@ -26,36 +25,28 @@ export default function LayerToolbar() {
         const subMode = index % 3;
         setActiveIndex(index);
         setLevels(nextLevels.map(level => ({ ...level, mode: level.id === levelId ? subMode : null })));
-    };
+    }, []);
 
     useEffect(() => {
         rebuild();
         const onDeviceLoaded = () => {
-            const nextLayers = Registry.currentDevice?.layers || [];
-            setLayers(nextLayers);
-            rebuild(nextLayers);
+            rebuild(Registry.currentDevice?.layers || []);
         };
         window.addEventListener("threeduf-device-loaded", onDeviceLoaded);
-        const timer = window.setTimeout(onDeviceLoaded, 1000);
         return () => {
             window.removeEventListener("threeduf-device-loaded", onDeviceLoaded);
-            window.clearTimeout(timer);
         };
-    }, []);
+    }, [rebuild]);
 
     const addLevel = () => {
         Registry.viewManager?.createNewLayerBlock();
-        const nextLayers = Registry.currentDevice?.layers || [];
-        setLayers(nextLayers);
-        rebuild(nextLayers);
+        rebuild(Registry.currentDevice?.layers || []);
     };
 
     const deleteLevel = (level: Level) => {
         if (level.id === 0) return;
         Registry.viewManager?.deleteLayerBlock(level.id);
-        const nextLayers = Registry.currentDevice?.layers || [];
-        setLayers(nextLayers);
-        rebuild(nextLayers);
+        rebuild(Registry.currentDevice?.layers || []);
     };
 
     const selectMode = (level: Level, mode: number) => {

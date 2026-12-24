@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Registry from "@/app/core/registry";
 import EventBus, { SIDEBAR_CONNECTION_ID } from "@/events/events";
 import { ComponentAPI } from "@/componentAPI";
@@ -10,6 +10,14 @@ const HIDDEN_KEYS = new Set(["connectionSpacing", "ID"]);
 
 function clamp(value: number, min: number, max: number) {
     return Math.min(Math.max(value, min), max);
+}
+
+function normalizeRowValue(row: ParamRow): number | string {
+    const raw = typeof row.value === "string" ? row.value.trim() : row.value;
+    if (raw === "") return row.min;
+    const numeric = Number(raw);
+    if (Number.isNaN(numeric)) return row.value;
+    return clamp(numeric, row.min, row.max);
 }
 
 function specForObject(mint: string, params: any): ParamRow[] {
@@ -43,12 +51,14 @@ function ParameterTable({
     title,
     entityId,
     spec,
-    onChange
+    onChange,
+    onBlur
 }: {
     title: string;
     entityId: string;
     spec: ParamRow[];
     onChange: (key: string, value: number | string) => void;
+    onBlur?: (key: string) => void;
 }) {
     const visible = spec.filter(row => row.name && !HIDDEN_KEYS.has(row.name));
     return (
@@ -76,6 +86,7 @@ function ParameterTable({
                                         max={row.max}
                                         value={String(row.value)}
                                         onChange={event => onChange(row.name, event.target.value)}
+                                        onBlur={() => onBlur?.(row.name)}
                                     />
                                     {row.units && <span>{row.units}</span>}
                                 </div>
@@ -106,6 +117,8 @@ export function ComponentContextMenu() {
     const [dimY, setDimY] = useState(1);
     const [spacingX, setSpacingX] = useState(10);
     const [spacingY, setSpacingY] = useState(10);
+    const sidebarPlacementRef = useRef(false);
+    sidebarPlacementRef.current = sidebarPlacement;
 
     const close = () => {
         setActive(false);
@@ -144,13 +157,13 @@ export function ComponentContextMenu() {
             setSpec(specForObject(nextMint, null));
             setActive(true);
             const anchor = payload.placementPanelAnchor;
-            setLeft(anchor?.left != null ? Math.min(anchor.left, window.innerWidth - 444) : 260);
-            setTop(anchor?.top != null ? Math.max(12, anchor.top) : 100);
+            setLeft(anchor?.left != null ? Math.min(Math.max(12, anchor.left), window.innerWidth - 444) : 260);
+            setTop(anchor?.top != null ? Math.min(Math.max(12, anchor.top), window.innerHeight - 420) : 100);
         };
         const onSidebarPlacement = (payload: any) => {
             const nextMint = payload?.mint;
             if (nextMint == null || nextMint === "") {
-                if (sidebarPlacement) close();
+                if (sidebarPlacementRef.current) close();
             }
         };
         EventBus.get().on(EventBus.DBL_CLICK_COMPONENT, onComponent);
@@ -165,35 +178,31 @@ export function ComponentContextMenu() {
             EventBus.get().off(EventBus.SIDEBAR_SETTINGS_OPENED, onSidebarSettings);
             EventBus.get().off(EventBus.SIDEBAR_COMPONENT_ACTIVATED, onSidebarPlacement);
         };
-    }, [sidebarPlacement]);
+    }, []);
 
     const updateRow = (key: string, value: number | string) => {
-        setSpec(current => current.map(row => {
-            if (row.name !== key) return row;
-            const numeric = typeof value === "string" ? Number(value) : value;
-            const next = Number.isNaN(numeric) ? value : numeric;
-            if (typeof next === "number") {
-                return { ...row, value: clamp(next, row.min, row.max) };
-            }
-            return { ...row, value };
-        }));
+        setSpec(current => current.map(row => (row.name === key ? { ...row, value } : row)));
+    };
+
+    const clampRow = (key: string) => {
+        setSpec(current => current.map(row => (row.name === key ? { ...row, value: normalizeRowValue(row) } : row)));
     };
 
     const apply = () => {
-        for (const row of spec) {
-            const n = Number(row.value);
-            const value = Number.isNaN(n) ? row.value : n;
+        const clampedSpec = spec.map(row => ({ ...row, value: normalizeRowValue(row) }));
+        setSpec(clampedSpec);
+        for (const row of clampedSpec) {
             if (sidebarPlacement) {
                 const type = ComponentAPI.getTypeForMINT(mint);
-                if (type) Registry.viewManager?.adjustParams(type, row.name, value);
+                if (type) Registry.viewManager?.adjustParams(type, row.name, row.value);
             } else if (component) {
-                component.updateParameter(row.name, value);
+                component.updateParameter(row.name, row.value);
             }
         }
         if (sidebarPlacement) {
             Registry.viewManager?.deactivateComponentPlacementTool();
             const definition = ComponentAPI.getDefinitionForMINT(mint);
-            if (definition) Registry.viewManager?.activateComponentPlacementTool(mint, spec);
+            if (definition) Registry.viewManager?.activateComponentPlacementTool(mint, clampedSpec);
         } else {
             Registry.viewManager?.refresh(true);
         }
@@ -281,10 +290,12 @@ export function ComponentContextMenu() {
 
     const copyToAll = () => {
         if (!component || !Registry.currentDevice) return;
+        const clampedSpec = spec.map(row => ({ ...row, value: normalizeRowValue(row) }));
+        setSpec(clampedSpec);
         for (const candidate of Registry.currentDevice.components || []) {
             if (candidate.id === component.id || candidate.mint !== component.mint) continue;
-            for (const row of spec) {
-                candidate.updateParameter(row.name, Number(row.value));
+            for (const row of clampedSpec) {
+                candidate.updateParameter(row.name, row.value);
             }
         }
         Registry.viewManager?.refresh(true);
@@ -302,11 +313,10 @@ export function ComponentContextMenu() {
                 }}>×</button>
                 <div className="settings-panel-heading">
                     <span>{mint}</span>
-                    {!sidebarPlacement && <div className="heading-actions">
+                    <div className="heading-actions">
                         <button type="button" className="button small blue" onClick={apply}>Apply</button>
                         <button type="button" className="button small orange" onClick={reset}>Reset</button>
-                    </div>}
-                    {sidebarPlacement && <button type="button" className="button small orange" onClick={reset}>Reset</button>}
+                    </div>
                 </div>
                 {!sidebarPlacement && (
                     <>
@@ -348,6 +358,7 @@ export function ComponentContextMenu() {
                         entityId={sidebarPlacement ? "" : (component?.id || component?.name || "")}
                         spec={spec}
                         onChange={updateRow}
+                        onBlur={clampRow}
                     />
                 </div>
             </div>
@@ -403,6 +414,7 @@ export function ComponentContextMenu() {
 
 export function ConnectionContextMenu() {
     const [active, setActive] = useState(false);
+    const [sidebarPlacement, setSidebarPlacement] = useState(false);
     const [connection, setConnection] = useState<any>(null);
     const [left, setLeft] = useState(500);
     const [top, setTop] = useState(100);
@@ -413,6 +425,7 @@ export function ConnectionContextMenu() {
 
     const close = () => {
         setActive(false);
+        setSidebarPlacement(false);
         setRenameOpen(false);
     };
 
@@ -423,9 +436,9 @@ export function ConnectionContextMenu() {
             return;
         }
         const rounded = nextProfile.includes("ROUND");
-        let channelWidth = 800;
-        let depth = 250;
-        let spacing = 1600;
+        let channelWidth = definition.defaults.channelWidth ?? 800;
+        let depth = definition.defaults.depth ?? 250;
+        let spacing = definition.defaults.connectionSpacing ?? 1600;
         try {
             if (nextConnection?.params?.hasParam("channelWidth")) channelWidth = nextConnection.params.getValue("channelWidth");
             if (nextConnection?.params?.hasParam("depth")) depth = nextConnection.params.getValue("depth");
@@ -452,6 +465,7 @@ export function ConnectionContextMenu() {
         const onConnection = (event: any, nextConnection: any) => {
             if (!nextConnection) return;
             setConnection(nextConnection);
+            setSidebarPlacement(false);
             setName(nextConnection.name);
             let crossSection = 0;
             try {
@@ -466,31 +480,48 @@ export function ConnectionContextMenu() {
             setLeft(event?.clientX ? Math.min(event.clientX + 12, window.innerWidth - 444) : 500);
             setTop(event?.clientY ? Math.min(event.clientY + 12, window.innerHeight - 420) : 100);
         };
+        const onSidebarSettings = (payload: any) => {
+            if (payload?.mint !== SIDEBAR_CONNECTION_ID) {
+                close();
+                return;
+            }
+            const definition = ComponentAPI.getDefinition("Connection");
+            const nextProfile = Number(definition?.defaults?.crossSection ?? 0) >= 0.5 ? "ROUNDED CHANNEL" : "CHANNEL";
+            setConnection(null);
+            setSidebarPlacement(true);
+            setRenameOpen(false);
+            setProfile(nextProfile);
+            rebuildSpec(null, nextProfile);
+            setActive(true);
+            const anchor = payload.placementPanelAnchor;
+            setLeft(anchor?.left != null ? Math.min(Math.max(12, anchor.left), window.innerWidth - 444) : 260);
+            setTop(anchor?.top != null ? Math.min(Math.max(12, anchor.top), window.innerHeight - 420) : 100);
+        };
         const onComponent = () => close();
         const onClose = () => close();
         const onSidebar = (payload: any) => {
-            if (payload?.mint != null) close();
+            if (payload?.mint !== SIDEBAR_CONNECTION_ID) close();
         };
         EventBus.get().on(EventBus.DBL_CLICK_CONNECTION, onConnection);
         EventBus.get().on(EventBus.DBL_CLICK_COMPONENT, onComponent);
         EventBus.get().on(EventBus.CLOSE_ALL_WINDOWS, onClose);
+        EventBus.get().on(EventBus.SIDEBAR_SETTINGS_OPENED, onSidebarSettings);
         EventBus.get().on(EventBus.SIDEBAR_COMPONENT_ACTIVATED, onSidebar);
         return () => {
             EventBus.get().off(EventBus.DBL_CLICK_CONNECTION, onConnection);
             EventBus.get().off(EventBus.DBL_CLICK_COMPONENT, onComponent);
             EventBus.get().off(EventBus.CLOSE_ALL_WINDOWS, onClose);
+            EventBus.get().off(EventBus.SIDEBAR_SETTINGS_OPENED, onSidebarSettings);
             EventBus.get().off(EventBus.SIDEBAR_COMPONENT_ACTIVATED, onSidebar);
         };
     }, []);
 
     const updateRow = (key: string, value: number | string) => {
-        setSpec(current => current.map(row => {
-            if (row.name !== key) return row;
-            const numeric = Number(value);
-            return Number.isNaN(numeric)
-                ? { ...row, value }
-                : { ...row, value: clamp(numeric, row.min, row.max) };
-        }));
+        setSpec(current => current.map(row => (row.name === key ? { ...row, value } : row)));
+    };
+
+    const clampRow = (key: string) => {
+        setSpec(current => current.map(row => (row.name === key ? { ...row, value: normalizeRowValue(row) } : row)));
     };
 
     const changeProfile = (nextProfile: string) => {
@@ -499,16 +530,32 @@ export function ConnectionContextMenu() {
     };
 
     const apply = () => {
-        if (!connection) return;
-        for (const row of spec) {
-            const numeric = Number(row.value);
-            connection.updateParameter(row.name, Number.isNaN(numeric) ? row.value : numeric);
+        const clampedSpec = spec.map(row => ({ ...row, value: normalizeRowValue(row) }));
+        setSpec(clampedSpec);
+        const crossSection = profile.includes("ROUND") ? 1 : 0;
+        if (sidebarPlacement) {
+            for (const row of clampedSpec) {
+                Registry.viewManager?.adjustParams("Connection", row.name, row.value);
+            }
+            Registry.viewManager?.adjustParams("Connection", "crossSection", crossSection);
+            return;
         }
-        connection.updateParameter("crossSection", profile.includes("ROUND") ? 1 : 0);
+        if (!connection) return;
+        for (const row of clampedSpec) {
+            connection.updateParameter(row.name, row.value);
+        }
+        connection.updateParameter("crossSection", crossSection);
         Registry.viewManager?.refresh(true);
     };
 
     const reset = () => {
+        if (sidebarPlacement) {
+            const object = (ComponentAPI as any).library?.Connection?.object;
+            object?.resetToFactoryParameterDefaults?.();
+            setProfile("CHANNEL");
+            rebuildSpec(null, "CHANNEL");
+            return;
+        }
         if (!connection) return;
         const snapshot = Registry.viewManager?.resolveConnectionResetParams(connection);
         if (snapshot) {
@@ -541,7 +588,12 @@ export function ConnectionContextMenu() {
 
     return (
         <div className="settings-context-card connection-context-card" style={{ left, top }}>
-            <button type="button" className="settings-corner-close" aria-label="Close" onClick={close}>×</button>
+            <button type="button" className="settings-corner-close" aria-label="Close" onClick={() => {
+                close();
+                if (sidebarPlacement) {
+                    EventBus.get().emit(EventBus.SIDEBAR_SETTINGS_OPENED, { mint: null });
+                }
+            }}>×</button>
             <div className="settings-panel-heading">
                 <span>Connection</span>
                 <div className="heading-actions">
@@ -549,24 +601,28 @@ export function ConnectionContextMenu() {
                     <button type="button" className="button small orange" onClick={reset}>Reset</button>
                 </div>
             </div>
-            {renameOpen ? (
-                <div className="rename-row">
-                    <input value={name} onChange={event => setName(event.target.value)} aria-label="Connection name" />
-                    <button type="button" onClick={() => setRenameOpen(false)}>×</button>
-                    <button type="button" onClick={() => {
-                        if (connection) connection.name = name;
-                        setRenameOpen(false);
-                    }}>✓</button>
-                </div>
-            ) : null}
-            <div className="context-action-toolbar">
-                <button type="button" title="Delete" onClick={deleteConnection}>
-                    <span className="material-icons">delete</span>
-                </button>
-                <button type="button" title="Rename" onClick={() => setRenameOpen(open => !open)}>
-                    <span className="material-icons">title</span>
-                </button>
-            </div>
+            {!sidebarPlacement && (
+                <>
+                    {renameOpen ? (
+                        <div className="rename-row">
+                            <input value={name} onChange={event => setName(event.target.value)} aria-label="Connection name" />
+                            <button type="button" onClick={() => setRenameOpen(false)}>×</button>
+                            <button type="button" onClick={() => {
+                                if (connection) connection.name = name;
+                                setRenameOpen(false);
+                            }}>✓</button>
+                        </div>
+                    ) : null}
+                    <div className="context-action-toolbar">
+                        <button type="button" title="Delete" onClick={deleteConnection}>
+                            <span className="material-icons">delete</span>
+                        </button>
+                        <button type="button" title="Rename" onClick={() => setRenameOpen(open => !open)}>
+                            <span className="material-icons">title</span>
+                        </button>
+                    </div>
+                </>
+            )}
             <div className="settings-panel-body">
                 <label className="form-field">
                     <span>Channel type</span>
@@ -576,9 +632,10 @@ export function ConnectionContextMenu() {
                 </label>
                 <ParameterTable
                     title="Connection"
-                    entityId={connection?.id || connection?.name || ""}
+                    entityId={sidebarPlacement ? "" : (connection?.id || connection?.name || "")}
                     spec={spec}
                     onChange={updateRow}
+                    onBlur={clampRow}
                 />
             </div>
         </div>

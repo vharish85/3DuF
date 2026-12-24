@@ -1,7 +1,8 @@
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import DxfParser from "dxf-parser";
 import Registry from "@/app/core/registry";
 import { buildDeviceJsonFromDxf } from "@/app/import/dxfDeviceImport";
+import { useThreeDufConfig } from "./config";
 
 export function Modal({
     open,
@@ -79,12 +80,22 @@ export function EditDeviceDialog() {
         return () => window.removeEventListener("threeduf-device-loaded", sync);
     }, []);
 
+    useEffect(() => {
+        if (open) sync();
+    }, [open]);
+
     const save = () => {
         const device = Registry.currentDevice;
         if (!device) return;
+        const parsedX = Number(xSpan);
+        const parsedY = Number(ySpan);
+        if (!Number.isFinite(parsedX) || parsedX <= 0 || !Number.isFinite(parsedY) || parsedY <= 0) {
+            alert("X-Span and Y-Span must be positive numbers.");
+            return;
+        }
         device.name = name;
-        device.setXSpan(Number(xSpan) * 1000);
-        device.setYSpan(Number(ySpan) * 1000);
+        device.setXSpan(parsedX * 1000);
+        device.setYSpan(parsedY * 1000);
         Registry.viewManager?.view.showActiveLayer();
         Registry.viewManager?.updateDevice(device, false);
         setOpen(false);
@@ -127,6 +138,10 @@ export function InsertTextDialog() {
         if (!open) return;
         const currentLayers = Registry.currentDevice?.layers || [];
         setLayers(currentLayers);
+        const activeLayer = Registry.viewManager?.activeRenderLayerIndex ?? 0;
+        if (activeLayer >= 0 && activeLayer < currentLayers.length) {
+            setLayerIndex(activeLayer);
+        }
         const tool = Registry.viewManager?.tools.InsertTextTool;
         if (tool?.fontSize != null) setFontSize(String(tool.fontSize));
     }, [open]);
@@ -135,8 +150,10 @@ export function InsertTextDialog() {
         const tool = Registry.viewManager?.tools.InsertTextTool;
         if (tool) {
             tool.text = text;
-            tool.fontSize = parseInt(fontSize, 10);
+            const parsedSize = parseInt(fontSize, 10);
+            tool.fontSize = Number.isFinite(parsedSize) && parsedSize > 0 ? parsedSize : 12;
         }
+        Registry.viewManager?.setActiveRenderLayer(layerIndex);
         Registry.viewManager?.activateTool("InsertTextTool");
         setOpen(false);
     };
@@ -226,6 +243,7 @@ export function ImportDialog() {
             }
             Registry.viewManager.updateGrid();
             Registry.viewManager.refresh();
+            window.dispatchEvent(new CustomEvent("threeduf-device-loaded"));
             setOpen(false);
         } catch (error) {
             alert(`Import failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -348,34 +366,47 @@ export function EditBorderDialog() {
 }
 
 export function HelpDialog() {
+    const { config } = useThreeDufConfig();
+    const { branding } = config;
     const [open, setOpen] = useState(false);
     return (
         <>
             <button type="button" className="sidebar-button help-button" onClick={() => setOpen(true)}>About/Help</button>
-            <Modal open={open} title="3DuF v1.2" onClose={() => setOpen(false)} actions={
+            <Modal open={open} title={branding.aboutTitle} onClose={() => setOpen(false)} actions={
                 <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>
             }>
-                <img src="/img/cidar_logo.png" alt="CIDAR Lab" className="cidar-logo" />
-                <p>3DuF is an interactive microfluidic design environment developed by CIDAR Lab.</p>
-                <p>
-                    <a href="http://cidarlab.org" target="_blank" rel="noreferrer">CIDAR Lab</a>
-                    {" · "}
-                    <a href="mailto:3dufhelp@gmail.com">3dufhelp@gmail.com</a>
-                </p>
-                <p>
-                    Source: <a href="https://github.com/CIDARLAB/3DuF" target="_blank" rel="noreferrer">GitHub</a>
-                </p>
+                {branding.aboutLogoSrc && (
+                    <img src={branding.aboutLogoSrc} alt={branding.title} className="cidar-logo" />
+                )}
+                <p>{branding.aboutDescription}</p>
+                {branding.links.length > 0 && (
+                    <p className="about-links">
+                        {branding.links.map((link, index) => (
+                            <span key={link.href}>
+                                {index > 0 && " · "}
+                                <a
+                                    href={link.href}
+                                    target={link.href.startsWith("mailto:") ? undefined : "_blank"}
+                                    rel={link.href.startsWith("mailto:") ? undefined : "noreferrer"}
+                                >
+                                    {link.label}
+                                </a>
+                            </span>
+                        ))}
+                    </p>
+                )}
             </Modal>
         </>
     );
 }
 
 export function TutorialDialog() {
+    const { config } = useThreeDufConfig();
     const [open, setOpen] = useState(false);
     return (
         <>
             <button type="button" className="sidebar-button tutorial-button" onClick={() => setOpen(true)}>Tutorial</button>
-            <Modal open={open} title="3DuF Tutorial" onClose={() => setOpen(false)} actions={
+            <Modal open={open} title={`${config.branding.title} Tutorial`} onClose={() => setOpen(false)} actions={
                 <button type="button" className="button" onClick={() => setOpen(false)}>Close</button>
             }>
                 <h3>Keyboard shortcuts</h3>
@@ -391,6 +422,144 @@ export function TutorialDialog() {
                     </tbody>
                 </table>
                 <p>Left-click places features. Right-click selects features. Scroll zooms and arrow keys pan.</p>
+            </Modal>
+        </>
+    );
+}
+
+const COLOR_PRESETS = [
+    { name: "Default Blue", primary: "#1976d2", accent: "#c2185b" },
+    { name: "Teal Lab", primary: "#00796b", accent: "#f57c00" },
+    { name: "Indigo", primary: "#3949ab", accent: "#e91e63" },
+    { name: "Slate", primary: "#455a64", accent: "#00897b" }
+];
+
+export function CustomizeDialog() {
+    const {
+        theme,
+        tokens,
+        sidebarWidth,
+        sidebarPosition,
+        setTheme,
+        setSidebarWidth,
+        setSidebarPosition,
+        setThemeToken,
+        resetAppearance
+    } = useThreeDufConfig();
+    const [open, setOpen] = useState(false);
+
+    return (
+        <>
+            <button type="button" className="sidebar-button customize-button" onClick={() => setOpen(true)}>
+                Customize UI
+            </button>
+            <Modal
+                open={open}
+                title="Customize Appearance & Layout"
+                onClose={() => setOpen(false)}
+                actions={
+                    <>
+                        <button type="button" className="button orange" onClick={resetAppearance}>Reset Defaults</button>
+                        <button type="button" className="button blue" onClick={() => setOpen(false)}>Done</button>
+                    </>
+                }
+            >
+                <div className="customize-group">
+                    <span className="customize-label">Theme</span>
+                    <div className="segmented-control">
+                        <button
+                            type="button"
+                            className={theme === "light" ? "active" : ""}
+                            onClick={() => setTheme("light")}
+                        >
+                            Light
+                        </button>
+                        <button
+                            type="button"
+                            className={theme === "dark" ? "active" : ""}
+                            onClick={() => setTheme("dark")}
+                        >
+                            Dark
+                        </button>
+                    </div>
+                </div>
+
+                <div className="customize-group">
+                    <span className="customize-label">Sidebar Position</span>
+                    <div className="segmented-control">
+                        <button
+                            type="button"
+                            className={sidebarPosition === "left" ? "active" : ""}
+                            onClick={() => setSidebarPosition("left")}
+                        >
+                            Left
+                        </button>
+                        <button
+                            type="button"
+                            className={sidebarPosition === "right" ? "active" : ""}
+                            onClick={() => setSidebarPosition("right")}
+                        >
+                            Right
+                        </button>
+                    </div>
+                </div>
+
+                <label className="form-field">
+                    <span>Sidebar Width ({sidebarWidth}px)</span>
+                    <input
+                        type="range"
+                        min={210}
+                        max={380}
+                        step={10}
+                        value={sidebarWidth}
+                        onChange={event => setSidebarWidth(Number(event.target.value))}
+                    />
+                </label>
+
+                <div className="form-grid">
+                    <label className="form-field">
+                        <span>Primary Color</span>
+                        <input
+                            type="color"
+                            className="color-input"
+                            value={tokens.primary}
+                            onChange={event => {
+                                setThemeToken("primary", event.target.value);
+                                setThemeToken("flowActive", event.target.value);
+                            }}
+                        />
+                    </label>
+                    <label className="form-field">
+                        <span>Accent Color</span>
+                        <input
+                            type="color"
+                            className="color-input"
+                            value={tokens.accent}
+                            onChange={event => setThemeToken("accent", event.target.value)}
+                        />
+                    </label>
+                </div>
+
+                <div className="customize-group">
+                    <span className="customize-label">Color Presets</span>
+                    <div className="preset-row">
+                        {COLOR_PRESETS.map(preset => (
+                            <button
+                                key={preset.name}
+                                type="button"
+                                className="preset-chip"
+                                onClick={() => {
+                                    setThemeToken("primary", preset.primary);
+                                    setThemeToken("flowActive", preset.primary);
+                                    setThemeToken("accent", preset.accent);
+                                }}
+                            >
+                                <span className="preset-swatch" style={{ background: preset.primary }} />
+                                {preset.name}
+                            </button>
+                        ))}
+                    </div>
+                </div>
             </Modal>
         </>
     );

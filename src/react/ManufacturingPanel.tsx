@@ -11,11 +11,13 @@ import {
     getDxfModelForDevice
 } from "@/app/manufacturing/dxfManufacturingExport";
 import EventBus from "@/events/events";
+import { useThreeDufConfig, type ExportFormat } from "./config";
 
 const MULTILAYER_GCODE_MESSAGE =
     "Multilayer biochips do not provide GCode export. Please export each layer as DXF (or SVG) instead.";
 
 export default function ManufacturingPanel() {
+    const { config } = useThreeDufConfig();
     const [portsOnly, setPortsOnly] = useState(false);
 
     useEffect(() => {
@@ -52,7 +54,11 @@ export default function ManufacturingPanel() {
     };
     const reportError = (format: string, error: unknown) => {
         console.error(`[Export ${format}]`, error);
-        alert(`Unable to export ${format}: ${error instanceof Error ? error.message : String(error)}`);
+        if (config.callbacks.onError) {
+            config.callbacks.onError(`Export ${format}`, error);
+        } else {
+            alert(`Unable to export ${format}: ${error instanceof Error ? error.message : String(error)}`);
+        }
     };
 
     const downloadJSON = () => {
@@ -156,27 +162,63 @@ export default function ManufacturingPanel() {
         }
     };
 
-    const exports: Array<{ id: string; label: string; icon: string; action: () => void }> = [
-        { id: "json", label: "JSON · 3DuF", icon: "data_object", action: downloadJSON },
-        { id: "dxf", label: "DXF", icon: "architecture", action: downloadDXF },
-        { id: "svg", label: "SVG", icon: "draw", action: downloadSVG },
-        { id: "gcode", label: "GCode", icon: "precision_manufacturing", action: downloadGCode }
-    ];
+    const builtInExports: Record<ExportFormat, { id: ExportFormat; label: string; icon: string; action: () => void }> = {
+        json: { id: "json", label: "JSON · 3DuF", icon: "data_object", action: downloadJSON },
+        dxf: { id: "dxf", label: "DXF", icon: "architecture", action: downloadDXF },
+        svg: { id: "svg", label: "SVG", icon: "draw", action: downloadSVG },
+        gcode: { id: "gcode", label: "GCode", icon: "precision_manufacturing", action: downloadGCode }
+    };
+
+    const activeBuiltIns = config.manufacturing.formats
+        .filter(format => format in builtInExports)
+        .map(format => builtInExports[format]);
+
+    const runCustomExport = (label: string, handler: (device: any, viewManager: any) => void | Promise<void>) => {
+        try {
+            const device = requireDevice();
+            const viewManager = requireViewManager();
+            Promise.resolve(handler(device, viewManager)).catch(error => reportError(label, error));
+        } catch (error) {
+            reportError(label, error);
+        }
+    };
+
+    const hasExports = activeBuiltIns.length > 0 || config.manufacturing.customExports.length > 0;
+    if (!config.features.portsToggle && !hasExports) return null;
 
     return (
         <section className="sidebar-section manufacturing-panel">
-            <div className="export-section-label">View</div>
-            <div className="ports-view-toggle" title="Cover-layer preview">
-                <button type="button" className={!portsOnly ? "active" : ""} onClick={() => setPortsOnlyView(false)}>ALL</button>
-                <button type="button" className={portsOnly ? "active" : ""} onClick={() => setPortsOnlyView(true)}>PORTS</button>
-            </div>
-            <div className="export-section-label">Export</div>
-            {exports.map(item => (
-                <button key={item.id} type="button" className="sidebar-button export-button" onClick={item.action}>
-                    <span className="material-icons">{item.icon}</span>
-                    {item.label}
-                </button>
-            ))}
+            {config.features.portsToggle && (
+                <>
+                    <div className="export-section-label">View</div>
+                    <div className="ports-view-toggle" title="Cover-layer preview">
+                        <button type="button" className={!portsOnly ? "active" : ""} onClick={() => setPortsOnlyView(false)}>ALL</button>
+                        <button type="button" className={portsOnly ? "active" : ""} onClick={() => setPortsOnlyView(true)}>PORTS</button>
+                    </div>
+                </>
+            )}
+            {hasExports && (
+                <>
+                    <div className="export-section-label">Export</div>
+                    {activeBuiltIns.map(item => (
+                        <button key={item.id} type="button" className="sidebar-button export-button" onClick={item.action}>
+                            <span className="material-icons">{item.icon}</span>
+                            {item.label}
+                        </button>
+                    ))}
+                    {config.manufacturing.customExports.map(item => (
+                        <button
+                            key={item.id}
+                            type="button"
+                            className="sidebar-button export-button"
+                            onClick={() => runCustomExport(item.label, item.onExport)}
+                        >
+                            <span className="material-icons">{item.icon || "download"}</span>
+                            {item.label}
+                        </button>
+                    ))}
+                </>
+            )}
         </section>
     );
 }

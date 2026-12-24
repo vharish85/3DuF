@@ -71,26 +71,19 @@ Summary of the 2026 maintenance work on this branch:
 ### Local Development
 
 Prerequisites:
-- Node.js 16+
+- Node.js 18+
 - npm
 
-Run with CLI on the current branch (`Neptune_Render`):
-```
-git clone git@github.com:CIDARLAB/3DuF.git
-cd 3DuF
-git switch Neptune_Render
-```
-
-The React frontend uses Vite:
+The React 19 frontend uses Vite:
 
 - First-time setup:
   ```
   npm ci
   npm run dev
   ```
-- Start the existing installation:
+- Typecheck:
   ```
-  npm run dev
+  npm run typecheck
   ```
 - Production build:
   ```
@@ -99,6 +92,15 @@ The React frontend uses Vite:
   ```
 
 Open the URL printed by Vite (typically `http://localhost:8082`).
+
+### Customization
+
+The React UI (`src/react/`) is customizable through four layers (highest priority first):
+
+1. **In-app Customize UI dialog** (persisted in `localStorage`): Light/Dark theme, primary/accent color presets, sidebar side (left/right), width, and collapse toggle.
+2. **URL query parameters**: `?theme=dark&sidebar=right&sidebarWidth=300&primary=%2300796b&accent=%23f57c00&title=MyLab`
+3. **Runtime global config**: set `window.__THREEDUF_CONFIG__` before mounting.
+4. **React props**: import `<ThreeDufApp config={...} sidebarHeader={...} sidebarFooter={...} />` from `src/react` (`ThreeDufConfig` supports `branding`, `theme`, `themeTokens`, `layout`, `features`, `toolbar`, `manufacturing` including `customExports`, `initialDevice`, and `callbacks`).
 
 ### Design Environment
 

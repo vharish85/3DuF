@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type MouseEvent } from "react";
 import { ComponentAPI } from "@/componentAPI";
 import Registry from "@/app/core/registry";
 import EventBus, { SIDEBAR_CONNECTION_ID } from "@/events/events";
 import { sortParamSpec } from "@/constants/parameterDisplayOrder";
+import { useThreeDufConfig } from "./config";
 
 export type ParamRow = {
     name: string;
@@ -31,18 +32,18 @@ export function specForMint(mint: string): ParamRow[] {
     return sortParamSpec(spec);
 }
 
-const categories: Array<{ name: string; tools: string[] }> = [
-    { name: "Distribute", tools: ["PORT", "VIA", "YTREE", "TREE", "MUX", "MUX3D", "TRANSPOSER"] },
-    { name: "Control", tools: ["VALVE3D", "VALVE", "PUMP3D", "PUMP"] },
-    { name: "Mix", tools: ["MIXER", "MIXER3D", "TOROIDAL MIXER", "GRADIENT GENERATOR", "CURVED MIXER", "ROTARY MIXER"] },
-    { name: "Storage", tools: ["LONG CELL TRAP", "SQUARE CELL TRAP", "REACTION CHAMBER", "DIAMOND REACTION CHAMBER", "TERRACE"] },
-    { name: "Process", tools: ["LL CHAMBER", "FILTER", "DOGBONE INSERT", "LOGIC ARRAY", "DROPLET SORTER"] },
-    { name: "Droplet", tools: ["NOZZLE DROPLET GENERATOR", "DROPLET CAPACITANCE SENSOR", "DROPLET MERGER", "DROPLET MERGER JUNCTION", "PICOINJECTOR", "DROPLET SPLITTER", "DROPLET GENERATOR FLOW FOCUS"] }
-];
-
 export default function ComponentToolbar() {
+    const { config, sidebarPosition, sidebarWidth } = useThreeDufConfig();
+    const { categories, showConnection, showAlignmentMarks, allowCategoryCollapse } = config.toolbar;
     const [activeSidebarMint, setActiveSidebarMint] = useState("");
     const [activeSettingsMint, setActiveSettingsMint] = useState("");
+    const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>(() => {
+        const initial: Record<string, boolean> = {};
+        for (const cat of categories) {
+            if (cat.collapsedByDefault) initial[cat.name] = true;
+        }
+        return initial;
+    });
 
     useEffect(() => {
         const onActivated = (payload: any) => setActiveSidebarMint(payload?.mint == null ? "" : String(payload.mint));
@@ -61,6 +62,18 @@ export default function ComponentToolbar() {
         };
     }, []);
 
+    const getAnchor = (event: MouseEvent<HTMLButtonElement>) => {
+        const rect = event.currentTarget.closest(".tool-row")?.getBoundingClientRect();
+        const cardWidth = 420;
+        if (sidebarPosition === "right") {
+            const left = rect ? Math.max(12, rect.left - cardWidth - 12) : Math.max(12, window.innerWidth - sidebarWidth - cardWidth - 12);
+            return { left, top: rect ? rect.top : 120 };
+        }
+        return rect
+            ? { left: rect.right + 6, top: rect.top }
+            : { left: sidebarWidth + 6, top: 120 };
+    };
+
     const activateComponent = (mint: string) => {
         EventBus.get().emit(EventBus.SIDEBAR_SETTINGS_OPENED, { mint: null });
         if (activeSidebarMint === mint) {
@@ -74,15 +87,11 @@ export default function ComponentToolbar() {
         Registry.viewManager?.activateComponentPlacementTool(mint, spec);
     };
 
-    const openSettings = (mint: string, event: React.MouseEvent<HTMLButtonElement>) => {
+    const openSettings = (mint: string, event: MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
-        const rect = event.currentTarget.closest(".tool-row")?.getBoundingClientRect();
-        const anchor = rect
-            ? { left: rect.right, top: rect.top }
-            : { left: 240, top: 120 };
         EventBus.get().emit(EventBus.SIDEBAR_SETTINGS_OPENED, {
             mint,
-            placementPanelAnchor: anchor
+            placementPanelAnchor: getAnchor(event)
         });
         Registry.viewManager?.deactivateComponentPlacementTool();
         const spec = specForMint(mint);
@@ -102,67 +111,95 @@ export default function ComponentToolbar() {
         Registry.viewManager?.activateTool("Connection", "Connection");
     };
 
-    const openConnectionSettings = (event: React.MouseEvent<HTMLButtonElement>) => {
+    const openConnectionSettings = (event: MouseEvent<HTMLButtonElement>) => {
         event.stopPropagation();
-        const rect = event.currentTarget.closest(".tool-row")?.getBoundingClientRect();
         EventBus.get().emit(EventBus.SIDEBAR_SETTINGS_OPENED, {
             mint: SIDEBAR_CONNECTION_ID,
-            placementPanelAnchor: rect
-                ? { left: rect.right, top: rect.top }
-                : { left: 240, top: 120 }
+            placementPanelAnchor: getAnchor(event)
         });
         Registry.viewManager?.deactivateComponentPlacementTool();
         EventBus.get().emit(EventBus.SIDEBAR_COMPONENT_ACTIVATED, { mint: SIDEBAR_CONNECTION_ID });
         Registry.viewManager?.activateTool("Connection", "Connection");
     };
 
+    const toggleCategory = (name: string) => {
+        if (!allowCategoryCollapse) return;
+        setCollapsedCategories(current => ({ ...current, [name]: !current[name] }));
+    };
+
     return (
         <div>
-            <section className="sidebar-section">
-                <div className="sidebar-section-heading"><span>Features</span></div>
-                <div className="tool-row">
-                    <button
-                        type="button"
-                        className={`tool-main ${activeSidebarMint === SIDEBAR_CONNECTION_ID ? "active" : ""}`}
-                        onClick={toggleConnection}
-                    >
-                        Connection
-                    </button>
-                    <button
-                        type="button"
-                        className={`tool-settings ${activeSettingsMint === SIDEBAR_CONNECTION_ID ? "active" : ""}`}
-                        title="Connection settings"
-                        onClick={openConnectionSettings}
-                    >
-                        <span className="material-icons">settings</span>
-                    </button>
-                </div>
-                {["AlignmentMarks"].map(mint => (
-                    <ToolRow
-                        key={mint}
-                        mint="ALIGNMENT MARKS"
-                        active={activeSidebarMint === "ALIGNMENT MARKS"}
-                        settingsActive={activeSettingsMint === "ALIGNMENT MARKS"}
-                        onActivate={() => activateComponent("AlignmentMarks")}
-                        onSettings={event => openSettings("ALIGNMENT MARKS", event)}
-                    />
-                ))}
-            </section>
-            {categories.map(category => (
-                <section className="sidebar-section" key={category.name}>
-                    <div className="sidebar-section-heading"><span>{category.name}</span></div>
-                    {category.tools.map(mint => (
+            {(showConnection || showAlignmentMarks) && (
+                <section className="sidebar-section">
+                    <div className="sidebar-section-heading"><span>Features</span></div>
+                    {showConnection && (
+                        <div className="tool-row">
+                            <button
+                                type="button"
+                                className={`tool-main ${activeSidebarMint === SIDEBAR_CONNECTION_ID ? "active" : ""}`}
+                                onClick={toggleConnection}
+                            >
+                                Connection
+                            </button>
+                            <button
+                                type="button"
+                                className={`tool-settings ${activeSettingsMint === SIDEBAR_CONNECTION_ID ? "active" : ""}`}
+                                title="Connection settings"
+                                onClick={openConnectionSettings}
+                            >
+                                <span className="material-icons">settings</span>
+                            </button>
+                        </div>
+                    )}
+                    {showAlignmentMarks && (
                         <ToolRow
-                            key={mint}
-                            mint={mint}
-                            active={activeSidebarMint === mint}
-                            settingsActive={activeSettingsMint === mint}
-                            onActivate={() => activateComponent(mint)}
-                            onSettings={event => openSettings(mint, event)}
+                            mint="ALIGNMENT MARKS"
+                            active={activeSidebarMint === "ALIGNMENT MARKS"}
+                            settingsActive={activeSettingsMint === "ALIGNMENT MARKS"}
+                            onActivate={() => activateComponent("ALIGNMENT MARKS")}
+                            onSettings={event => openSettings("ALIGNMENT MARKS", event)}
                         />
-                    ))}
+                    )}
                 </section>
-            ))}
+            )}
+            {categories.map(category => {
+                const isCollapsed = Boolean(collapsedCategories[category.name]);
+                return (
+                    <section className="sidebar-section" key={category.name}>
+                        <div
+                            className={`sidebar-section-heading ${allowCategoryCollapse ? "collapsible" : ""}`}
+                            onClick={() => toggleCategory(category.name)}
+                            role={allowCategoryCollapse ? "button" : undefined}
+                            tabIndex={allowCategoryCollapse ? 0 : undefined}
+                            aria-expanded={allowCategoryCollapse ? !isCollapsed : undefined}
+                            onKeyDown={event => {
+                                if (allowCategoryCollapse && (event.key === "Enter" || event.key === " ")) {
+                                    event.preventDefault();
+                                    toggleCategory(category.name);
+                                }
+                            }}
+                        >
+                            <span>{category.name}</span>
+                            {allowCategoryCollapse && (
+                                <span className="material-icons category-chevron">
+                                    {isCollapsed ? "expand_more" : "expand_less"}
+                                </span>
+                            )}
+                        </div>
+                        {!isCollapsed &&
+                            category.tools.map(mint => (
+                                <ToolRow
+                                    key={mint}
+                                    mint={mint}
+                                    active={activeSidebarMint === mint}
+                                    settingsActive={activeSettingsMint === mint}
+                                    onActivate={() => activateComponent(mint)}
+                                    onSettings={event => openSettings(mint, event)}
+                                />
+                            ))}
+                    </section>
+                );
+            })}
         </div>
     );
 }
@@ -178,12 +215,12 @@ function ToolRow({
     active: boolean;
     settingsActive: boolean;
     onActivate: () => void;
-    onSettings: (event: React.MouseEvent<HTMLButtonElement>) => void;
+    onSettings: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
     return (
         <div className="tool-row" title={mint}>
             <button type="button" className={`tool-main ${active ? "active" : ""}`} onClick={onActivate}>
-                {mint.length > 15 ? mint.slice(0, 15) : mint}
+                <span className="tool-label">{mint}</span>
             </button>
             <button
                 type="button"

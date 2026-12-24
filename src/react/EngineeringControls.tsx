@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Registry from "@/app/core/registry";
 import EventBus from "@/events/events";
 
@@ -20,14 +20,16 @@ export default function EngineeringControls() {
             const current = Registry.viewManager.view.getZoom();
             setZoom(Math.log10(current || 0.1));
         };
-        const timer = window.setTimeout(() => {
+        const syncAll = () => {
             syncGrid();
             syncZoom();
-        }, 100);
+        };
+        syncAll();
+        window.addEventListener("threeduf-device-loaded", syncAll);
         EventBus.get().on(EventBus.UPDATE_GRID_SIZE, syncGrid);
         EventBus.get().on(EventBus.UPDATE_ZOOM, syncZoom);
         return () => {
-            window.clearTimeout(timer);
+            window.removeEventListener("threeduf-device-loaded", syncAll);
             EventBus.get().off(EventBus.UPDATE_GRID_SIZE, syncGrid);
             EventBus.get().off(EventBus.UPDATE_ZOOM, syncZoom);
         };
